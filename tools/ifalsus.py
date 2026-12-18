@@ -21,6 +21,7 @@ import argparse
 import concurrent.futures
 import io
 import glob
+import hashlib
 import json
 import os
 import re
@@ -35,6 +36,81 @@ try:
 except ImportError:
     print("error: UnityPy is required. Install with: pip install UnityPy", file=sys.stderr)
     sys.exit(1)
+
+
+def _install_unitypy_v23_compat():
+    """Add read/write support for Unity 6000.6 SerializedFile FormatVersion 23
+    (ExtractedTypeTreeSupport: 16-byte content hash + u32 blob size + 'tthm'
+    magic + u32 blob version 23 wrapping the standard TypeTree blob) when the
+    installed UnityPy version does not yet implement it."""
+    import inspect
+    from UnityPy.helpers.TypeTreeNode import TypeTreeNode
+    from UnityPy.streams import EndianBinaryWriter
+
+    if getattr(TypeTreeNode, "_ifalsus_v23_patched", False):
+        return
+    try:
+        blob_src = inspect.getsource(TypeTreeNode.parse_blob)
+        if "0x7474686D" in blob_src or "0x7474686d" in blob_src or ">= 23" in blob_src:
+            return
+    except OSError:
+        pass
+
+    orig_parse_blob = TypeTreeNode.parse_blob
+    orig_dump_blob = TypeTreeNode.dump_blob
+    MAGIC_TTHM = 0x7474686D
+
+    @classmethod
+    def _parse_blob_v23(cls, reader, version):
+        if version >= 23:
+            content_hash = reader.read_bytes(16)
+            size = reader.read_u_int()
+            if size == 0:
+                return None
+            blob_start = reader.Position
+            magic = reader.read_u_int()
+            blob_ver = reader.read_u_int()
+            if magic != MAGIC_TTHM or blob_ver != 23:
+                raise ValueError(
+                    f"Unsupported SerializedFile v{version} TypeTree blob "
+                    f"(magic=0x{magic:08x}, blob_ver={blob_ver})"
+                )
+            node = orig_parse_blob.__func__(cls, reader, version)
+            if reader.Position != blob_start + size:
+                raise ValueError(
+                    f"TypeTree blob size mismatch: consumed {reader.Position - blob_start}, expected {size}"
+                )
+            reader.Position = blob_start
+            raw_blob = reader.read_bytes(size)
+            node._v23_content_hash = content_hash
+            node._v23_raw_blob = raw_blob
+            return node
+        return orig_parse_blob.__func__(cls, reader, version)
+
+    def _dump_blob_v23(self, writer, version):
+        if version >= 23:
+            content_hash = getattr(self, "_v23_content_hash", b"\x00" * 16)
+            raw_blob = getattr(self, "_v23_raw_blob", None)
+            writer.write_bytes(content_hash)
+            if raw_blob is not None:
+                writer.write_u_int(len(raw_blob))
+                writer.write_bytes(raw_blob)
+            else:
+                inner = EndianBinaryWriter(endian=writer.endian)
+                orig_dump_blob(self, inner, version)
+                writer.write_u_int(8 + inner.Length)
+                writer.write_u_int(MAGIC_TTHM)
+                writer.write_u_int(23)
+                writer.write_bytes(inner.bytes)
+            return
+        orig_dump_blob(self, writer, version)
+
+    TypeTreeNode.parse_blob = _parse_blob_v23
+    TypeTreeNode.dump_blob = _dump_blob_v23
+    TypeTreeNode._ifalsus_v23_patched = True
+
+
+_install_unitypy_v23_compat()
 
 # ---------------------------------------------------------------------------
 # Constants
@@ -70,7 +146,7 @@ UI_STRINGS_SIBLING_FILE = "globalgamemanagers.assets"  # holds the MonoScript; m
 UI_STRINGS_PATH_ID = 1394
 UI_STRINGS_SCRIPT_NAME = "StringsMapping"
 UI_STRINGS_FIELDS = ["English", "Japanese", "Korean", "TraditionalChinese", "SimplifiedChinese"]
-UNITY_ENGINE_VERSION = "6000.3.9f1"  # this game's build; see README §4.7
+UNITY_ENGINE_VERSION = "6000.6.12f1"  # fallback if game data version cannot be read
 
 # sharedassets0.assets carries its OWN separate copies of some EN-default
 # FastTextAsset font binaries (Supreme-Regular/Bold/Medium,
@@ -1113,7 +1189,18 @@ def load_il2cpp_generator(game):
             f"--output-to {dll_dir}\n"
             "See README.md \"UI strings (StringsMapping)\" for details."
         )
-    gen = TypeTreeGenerator(UNITY_ENGINE_VERSION, generator="AssetsTools")
+    unity_ver = UNITY_ENGINE_VERSION
+    for probe in (UI_STRINGS_DATA_FILE, "globalgamemanagers"):
+        probe_path = os.path.join(game.data_dir, probe)
+        if os.path.exists(probe_path):
+            try:
+                v = UnityPy.load(probe_path).file.unity_version
+                if v:
+                    unity_ver = v
+                    break
+            except Exception:
+                pass
+    gen = TypeTreeGenerator(unity_ver, generator="AssetsTools")
     n = 0
     for fn in sorted(os.listdir(dll_dir)):
         if not fn.endswith(".dll"):
@@ -1163,12 +1250,17 @@ def load_ui_strings_env(game):
     env = load_il2cpp_data_file_env(game, UI_STRINGS_DATA_FILE)
     obj = None
     for o in env.objects:
-        if o.type.name == "MonoBehaviour" and o.path_id == UI_STRINGS_PATH_ID:
-            obj = o
-            break
+        if o.type.name != "MonoBehaviour":
+            continue
+        try:
+            if o.peek_name() == UI_STRINGS_SCRIPT_NAME:
+                obj = o
+                break
+        except Exception:
+            continue
     if obj is None:
         raise SystemExit(
-            f"error: no MonoBehaviour with path_id {UI_STRINGS_PATH_ID} in {UI_STRINGS_DATA_FILE} "
+            f"error: no MonoBehaviour named {UI_STRINGS_SCRIPT_NAME!r} in {UI_STRINGS_DATA_FILE} "
             "(wrong game build? re-check the address)"
         )
     return env, obj
@@ -1195,7 +1287,7 @@ def cmd_extract_ui_strings(args, game):
     env, obj = load_ui_strings_env(game)
     tt = obj.read_typetree()
     if tt.get("m_Name") != UI_STRINGS_SCRIPT_NAME:
-        raise SystemExit(f"error: object at path_id {UI_STRINGS_PATH_ID} is {tt.get('m_Name')!r}, expected {UI_STRINGS_SCRIPT_NAME!r}")
+        raise SystemExit(f"error: object at path_id {obj.path_id} is {tt.get('m_Name')!r}, expected {UI_STRINGS_SCRIPT_NAME!r}")
     key_names = strings_key_names(game)
     mappings = tt["Mappings"]
     out_dir = os.path.join(game.workspace, "work", "ui_strings")
@@ -1221,7 +1313,7 @@ def cmd_extract_ui_strings(args, game):
                 + e["Korean"].replace("\t", " ").replace("\n", "\\n") + "\n"
             )
     log(f"extracted {len(entries)} UI string entries -> {out_dir}")
-    log(f"data file: {UI_STRINGS_DATA_FILE} (path_id {UI_STRINGS_PATH_ID})")
+    log(f"data file: {UI_STRINGS_DATA_FILE} (path_id {obj.path_id})")
 
 
 def cmd_pack_ui_strings(args, game):
@@ -1285,11 +1377,113 @@ def pristine_bundle_path(game, bundle_fn):
     return backup if os.path.exists(backup) else os.path.join(game.bundles_dir, bundle_fn)
 
 
+def _read_font_payload_bytes(tt, objs_by_pid):
+    """Extract raw TTF/OTF bytes from either a legacy FastTextAsset (inline
+    RawBytes) or a Unity 6000.6 FastTextAsset / LayerFontAsset whose payload
+    lives in a sibling TextAsset (sourcePayload / sourceFontPayload)."""
+    raw = tt.get("RawBytes")
+    if raw:
+        return bytes(raw)
+    sp = tt.get("sourcePayload") or tt.get("sourceFontPayload")
+    if isinstance(sp, dict) and sp.get("m_FileID") == 0:
+        ta_obj = objs_by_pid.get(sp.get("m_PathID"))
+        if ta_obj is not None and ta_obj.type.name == "TextAsset":
+            return ta_obj.read().m_Script.encode("utf-8", "surrogateescape")
+    return b""
+
+
+def _build_layer_font_runtime_data(fdata):
+    """Compute Lowiro.LayerCanvas.LayerFontRuntimeData fields from TTF/OTF bytes."""
+    from fontTools.ttLib import TTFont
+
+    f = TTFont(io.BytesIO(fdata))
+    head, hhea, os2, post, maxp = f["head"], f["hhea"], f["OS/2"], f["post"], f["maxp"]
+    upem = int(head.unitsPerEm)
+    ul_thick = float(post.underlineThickness)
+    ul_pos = float(post.underlinePosition) if ul_thick > 0 else -0.1 * upem
+    if ul_thick <= 0:
+        ul_thick = 0.05 * upem
+    st_thick = float(os2.yStrikeoutSize)
+    st_pos = float(os2.yStrikeoutPosition) if st_thick > 0 else 0.3 * upem
+    if st_thick <= 0:
+        st_thick = 0.05 * upem
+
+    cmap = f.getBestCmap() or {}
+    glyph_order = f.getGlyphOrder()
+    rep_name = cmap.get(0xFFFD) or cmap.get(0x3F)
+    rep_gid = glyph_order.index(rep_name) if rep_name in glyph_order else 0
+    return {
+        "metrics": {
+            "unitsPerEm": upem,
+            "ascender": int(hhea.ascent),
+            "descender": int(hhea.descent),
+            "lineGap": int(hhea.lineGap),
+        },
+        "decorationMetrics": {
+            "underlinePosition": ul_pos,
+            "underlineThickness": ul_thick,
+            "strikePosition": st_pos,
+            "strikeThickness": st_thick,
+        },
+        "coverage": {
+            "fullFace": 1,
+            "missingGlyphId": 0,
+            "replacementGlyphId": int(rep_gid),
+            "unicodeScalars": sorted(int(cp) for cp in cmap.keys() if cp >= 0),
+        },
+        "glyphCount": int(maxp.numGlyphs),
+    }
+
+
+def _layer_font_identifier(tt):
+    """Map LayerFontAsset.sourceIdentity (e.g. Assets/Fonts/Supreme-Regular.otf)
+    back to the canonical font identifier (Supreme-Regular)."""
+    si = tt.get("sourceIdentity") or ""
+    if si:
+        return os.path.splitext(os.path.basename(si))[0]
+    name = tt.get("m_Name") or ""
+    for prefix in ("LayerCanvas_", "LayerFont_"):
+        if name.startswith(prefix):
+            return name[len(prefix):]
+    return name
+
+
+def _write_font_payload(obj, tt, objs_by_pid, fdata, nodes=None):
+    """Write replacement font bytes back into FastTextAsset (inline RawBytes or
+    TextAsset sourcePayload) or LayerFontAsset (TextAsset sourceFontPayload +
+    sourceSha256 + runtimeData)."""
+    if "RawBytes" in tt:
+        tt["RawBytes"] = list(fdata)
+        obj.save_typetree(tt, nodes=nodes)
+        return
+    if "sourcePayload" in tt:
+        sp = tt["sourcePayload"]
+        if not (isinstance(sp, dict) and sp.get("m_FileID") == 0 and sp.get("m_PathID") in objs_by_pid):
+            raise SystemExit(f"error: unresolved sourcePayload {sp!r} on {tt.get('m_Name')!r}")
+        ta = objs_by_pid[sp["m_PathID"]].read()
+        ta.m_Script = fdata.decode("utf-8", "surrogateescape")
+        ta.save()
+        return
+    if "sourceFontPayload" in tt:
+        sp = tt["sourceFontPayload"]
+        if not (isinstance(sp, dict) and sp.get("m_FileID") == 0 and sp.get("m_PathID") in objs_by_pid):
+            raise SystemExit(f"error: unresolved sourceFontPayload {sp!r} on {tt.get('m_Name')!r}")
+        ta = objs_by_pid[sp["m_PathID"]].read()
+        ta.m_Script = fdata.decode("utf-8", "surrogateescape")
+        ta.save()
+        tt["sourceSha256"] = hashlib.sha256(fdata).hexdigest()
+        tt["runtimeData"] = _build_layer_font_runtime_data(fdata)
+        obj.save_typetree(tt, nodes=nodes)
+        return
+    raise SystemExit(f"error: unsupported font asset schema on {tt.get('m_Name')!r}")
+
+
 def cmd_extract_fonts(args, game):
     index = game.load_index()
     fn = game.find_font_bundle(index)
     log(f"font bundle: {fn}")
     env = UnityPy.load(pristine_bundle_path(game, fn))
+    objs_by_pid = {o.path_id: o for o in env.objects}
     families = {}
     assets = {}
     os.makedirs(os.path.join(game.workspace, "work", "fonts"), exist_ok=True)
@@ -1305,7 +1499,7 @@ def cmd_extract_fonts(args, game):
     # pass 1: font assets (need their identifiers before resolving families)
     for _obj, tt in monos:
         if "Identifier" in tt:
-            raw = bytes(tt.get("RawBytes") or [])
+            raw = _read_font_payload_bytes(tt, objs_by_pid)
             ident = tt["Identifier"]
             ext = sniff_font_ext(raw)
             assets[_obj.path_id] = {
@@ -1360,8 +1554,11 @@ def cmd_pack_fonts(args, game):
     index = game.load_index()
     fn = game.find_font_bundle(index)
     env = UnityPy.load(pristine_bundle_path(game, fn))
+    objs_by_pid = {o.path_id: o for o in env.objects}
     pid_to_obj = {}
     ident_to_pid = {}
+    layer_fonts = []  # (ident, obj, tt) for LayerFontAsset in the font bundle
+    lfa_node = None
     for obj in env.objects:
         if obj.type.name != "MonoBehaviour":
             continue
@@ -1372,6 +1569,10 @@ def cmd_pack_fonts(args, game):
         if "Identifier" in tt:
             ident_to_pid[tt["Identifier"]] = obj.path_id
             pid_to_obj[obj.path_id] = (obj, tt)
+        elif "sourceFontPayload" in tt:
+            if lfa_node is None and obj.serialized_type and obj.serialized_type.node:
+                lfa_node = obj.serialized_type.node
+            layer_fonts.append((_layer_font_identifier(tt), obj, tt))
     # resolve replacement set: identifier -> ttf path
     replacements = {}
     if args.preset == "notokr":
@@ -1438,45 +1639,14 @@ def cmd_pack_fonts(args, game):
         if not is_valid_font(fdata):
             raise SystemExit(f"error: {ttf_path} does not look like a TTF/OTF font")
         obj, tt = pid_to_obj[ident_to_pid[ident]]
-        tt["RawBytes"] = list(fdata)
-        obj.save_typetree(tt)
+        _write_font_payload(obj, tt, objs_by_pid, fdata)
         log(f"  replaced {ident} <- {ttf_path} ({len(fdata)} bytes)")
-    commit_or_dry(args, game, fn, "fonts", env)
-    _patch_sharedassets_fonts(args, game, replacements)
-
-
-def _patch_sharedassets_fonts(args, game, replacements):
-    """sharedassets0.assets holds its own separate copies of some EN-default
-    FastTextAsset font binaries, used by whatever scene renders before the
-    Addressables bundles finish loading (see SHAREDASSETS_FONT_FILE above).
-    Patch whichever of `replacements`' identifiers turn up there too, same
-    as the main font bundle -- skipped (with a warning, not a hard failure)
-    if the IL2CPP DummyDLLs aren't set up, since that's an optional one-time
-    step and pre-existing `pack-fonts` usage shouldn't start failing over it."""
-    try:
-        gen = load_il2cpp_generator(game)
-    except SystemExit as e:
-        log(f"  skipping {SHAREDASSETS_FONT_FILE} font check: {e}")
-        return
-    env = load_il2cpp_data_file_env(game, SHAREDASSETS_FONT_FILE, gen=gen, pristine=True)
-    hits = []
-    for obj in env.objects:
-        if obj.type.name != "MonoBehaviour":
+    # Also update matching LayerFontAsset objects in the font bundle (Unity 6000.6+)
+    for lident, lobj, ltt in layer_fonts:
+        if lident not in replacements:
             continue
-        try:
-            tt = obj.read_typetree()
-        except Exception:
-            continue
-        ident = tt.get("Identifier")
-        if ident in replacements:
-            hits.append((obj, tt, ident))
-    if not hits:
-        log(f"  {SHAREDASSETS_FONT_FILE}: no matching FastTextAsset identifiers found, nothing to do")
-        return
-    changed = 0
-    for obj, tt, ident in hits:
-        ttf_path = replacements[ident]
-        orig_bytes = bytes(tt.get("RawBytes") or [])
+        ttf_path = replacements[lident]
+        orig_bytes = _read_font_payload_bytes(ltt, objs_by_pid)
         orig_ext = sniff_font_ext(orig_bytes)
         if is_valid_font(orig_bytes):
             with tempfile.NamedTemporaryFile(suffix=orig_ext, delete=False) as tf:
@@ -1490,8 +1660,76 @@ def _patch_sharedassets_fonts(args, game, replacements):
             fdata = open(ttf_path, "rb").read()
         if not is_valid_font(fdata):
             raise SystemExit(f"error: {ttf_path} does not look like a TTF/OTF font")
-        tt["RawBytes"] = list(fdata)
-        obj.save_typetree(tt)
+        _write_font_payload(lobj, ltt, objs_by_pid, fdata)
+        log(f"  replaced LayerFontAsset {ltt.get('m_Name')} ({lident}) <- {ttf_path} ({len(fdata)} bytes)")
+    commit_or_dry(args, game, fn, "fonts", env)
+    _patch_sharedassets_fonts(args, game, replacements, lfa_node=lfa_node)
+
+
+def _patch_sharedassets_fonts(args, game, replacements, lfa_node=None):
+    """sharedassets0.assets holds its own separate copies of some EN-default
+    FastTextAsset / LayerFontAsset font binaries, used by whatever scene
+    renders before the Addressables bundles finish loading (see
+    SHAREDASSETS_FONT_FILE above). Patch whichever of `replacements`'
+    identifiers turn up there too, same as the main font bundle -- skipped
+    (with a warning, not a hard failure) if the IL2CPP DummyDLLs aren't set
+    up, since that's an optional one-time step and pre-existing `pack-fonts`
+    usage shouldn't start failing over it."""
+    try:
+        gen = load_il2cpp_generator(game)
+    except SystemExit as e:
+        log(f"  skipping {SHAREDASSETS_FONT_FILE} font check: {e}")
+        return
+    env = load_il2cpp_data_file_env(game, SHAREDASSETS_FONT_FILE, gen=gen, pristine=True)
+    objs_by_pid = {o.path_id: o for o in env.objects}
+    hits = []
+    for obj in env.objects:
+        if obj.type.name != "MonoBehaviour":
+            continue
+        # Try LayerFontAsset typetree borrowed from the font bundle first when
+        # the object looks like a LayerFontAsset (Unity 6000.6+); otherwise fall
+        # back to the IL2CPP typetree generator for legacy FastTextAsset.
+        tt = None
+        used_nodes = None
+        if lfa_node is not None:
+            try:
+                cand = obj.read_typetree(nodes=lfa_node)
+                if cand.get("formatVersion") in (1, 2, 3, 4) and isinstance(cand.get("sourceFontPayload"), dict):
+                    sp = cand["sourceFontPayload"]
+                    if sp.get("m_FileID") == 0 and sp.get("m_PathID") in objs_by_pid:
+                        tt = cand
+                        used_nodes = lfa_node
+            except Exception:
+                pass
+        if tt is None:
+            try:
+                tt = obj.read_typetree()
+            except Exception:
+                continue
+        ident = tt.get("Identifier") if "Identifier" in tt else _layer_font_identifier(tt)
+        if ident in replacements:
+            hits.append((obj, tt, ident, used_nodes))
+    if not hits:
+        log(f"  {SHAREDASSETS_FONT_FILE}: no matching font identifiers found, nothing to do")
+        return
+    changed = 0
+    for obj, tt, ident, used_nodes in hits:
+        ttf_path = replacements[ident]
+        orig_bytes = _read_font_payload_bytes(tt, objs_by_pid)
+        orig_ext = sniff_font_ext(orig_bytes)
+        if is_valid_font(orig_bytes):
+            with tempfile.NamedTemporaryFile(suffix=orig_ext, delete=False) as tf:
+                tf.write(orig_bytes)
+                orig_tmp = tf.name
+            try:
+                fdata = merge_missing_glyphs(ttf_path, orig_tmp)
+            finally:
+                os.unlink(orig_tmp)
+        else:
+            fdata = open(ttf_path, "rb").read()
+        if not is_valid_font(fdata):
+            raise SystemExit(f"error: {ttf_path} does not look like a TTF/OTF font")
+        _write_font_payload(obj, tt, objs_by_pid, fdata, nodes=used_nodes)
         log(f"  [{SHAREDASSETS_FONT_FILE}] replaced {ident} <- {ttf_path} ({len(fdata)} bytes)")
         changed += 1
     if getattr(args, "dry_run", False):
