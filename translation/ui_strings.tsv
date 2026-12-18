@@ -1124,3 +1124,74 @@
 1598	SelectedTraits	선택한 특성
 1599	SelectTraits	특성 선택
 1600	SelectedTraitsNum	선택한 특성 ({0})
+1601	DiveRecordUpper	다이브 레코드
+1602	RemnantsUpper	렘넌트
+1603	EnterUpper	진입
+1604	InterferenceLevelUpper	간섭도
+1605	LowerInterferenceLevelUpper	간섭도 낮추기
+1606	InterferenceLevelNoneUpper	없음
+1607	InterferenceLevelLowestUpper	미약
+1608	InterferenceLevelLowUpper	경미
+1609	InterferenceLevelMediumUpper	보통
+1610	InterferenceLevelHighUpper	심각
+1611	InterferenceLevelHighestUpper	극심
+1612	LowerInterferenceModalTitle	간섭도를 낮추시겠습니까?
+1613	LowerInterferenceModalDescription	렘넌트 {0}개를 소비해 간섭도를 낮추시겠습니까?
+1614	Tooltip_NeedObtainInitialRemnants	곡을 플레이해 렘넌트를 획득하세요.
+1616	Tutorial_ArcadeModeInitialDifficultySelectDescription	다이브 레코드는 시나리오를 진행하지 않고도 자유롭게 리듬 게임에 도전할 수 있는 모드입니다.
+1617	Tutorial_ArcadeModeSongSelect_Index0	<b>다이브 레코드</b>에서는 시나리오를 진행하지 않고도 곡을 플레이할 수 있습니다.⏎해금된 곡과 난이도를 선택한 뒤, <b>플레이</b>를 눌러 시작하세요.
+1618	Tutorial_ArcadeModeSongSelect_Index1	여기에서 난이도를 선택할 수 있으며, 숫자가 클수록 더 어렵습니다.⏎잠긴 난이도에 마우스 커서를 올리면 해금 조건이 표시됩니다.
+1619	Tutorial_ArcadeModeSongSelect_Index2	<b>렘넌트</b>를 모아 새로운 <b>다이브 레코드</b>를 해금할 수 있습니다.⏎⏎곡을 플레이하면 <b>렘넌트</b>를 획득하며, 높은 난이도일수록 더 많이 얻습니다.
+1620	Tutorial_ArcadeModeDiveRecordUnlocked_Index0	이제 <b>다이브 레코드</b>를 열 수 있습니다. <b>다이브 레코드 열기</b>를 선택해 보스곡을 찾고 도전해 보세요.
+1621	Tutorial_ArcadeModeDiveRecordScreen_Index0	다이브 레코드에 도전하려면 곡 플레이로 획득한 렘넌트를 소비해야 합니다.
+1622	Tutorial_ArcadeModeDiveRecordScreen_Index1	렘넌트를 사용해 <b>레코드 특정</b>을 진행하면 이 곡을 드러낼 수 있습니다.
+1623	Tutorial_ArcadeModeDiveRecordScreen_Index2	모든 곡은 <b>간섭도 극심</b> 상태에서 시작합니다.⏎간섭도가 높을수록 곡을 연주하는 동안 미스 게이지의 회복 속도가 느려집니다.
+1624	Tutorial_ArcadeModeDiveRecordScreen_Index3	렘넌트를 사용해 이 곡의 <b>간섭도</b>를 낮출 수도 있습니다.
+1625	Tutorial_ArcadeModeDiveRecordScreen_Index4	현재 간섭도 상태로 보스곡에 <b>도전</b>합니다.⏎<b>미스 게이지가 0이 되면 도전이 즉시 종료됩니다.</b>
+1626	Tutorial_ArcadeModeDiveRecordScreen_Index5	곡을 끝까지 완주해 도전을 클리어하면 다음 다이브 레코드로 진행할 수 있습니다.
+1627	Tooltip_NeedObtainMoreRemnants_Locate	<b>이 레코드를 특정할 렘넌트가 부족합니다.</b>
+1628	Tooltip_NeedObtainMoreRemnants_Challenge	<b>이 곡에 도전할 렘넌트가 부족합니다.</b>
+1629	Tooltip_NeedObtainMoreRemnants_LowerInterference	<b>간섭도를 낮출 렘넌트가 부족합니다.</b>
+1630	Tooltip_NeedObtainMoreRemnants_Bypass	<b>이 레코드를 건너뛸 렘넌트가 부족합니다.</b>
+1631	Tutorial_ArcadeModerResultsScreenFirstCurrency_Index0	<b>렘넌트</b>를 획득했습니다. 다이브 레코드에서 곡을 특정하고 도전하는 데 사용됩니다.
+1632	Tutorial_ArcadeModerResultsScreenFirstCurrency_Index1	왼쪽 보너스 항목에서 이번 플레이로 획득한 <b>렘넌트</b>를 확인할 수 있습니다.⏎더 높은 성적을 거두거나 상위 난이도를 플레이하면 더 많은 렘넌트를 얻습니다.
+1633	Tutorial_ArcadeModerResultsScreenFirstClear_Index0	이 곡의 새로운 난이도가 해금되었습니다.
+1634	Tutorial_ArcadeModerResultsScreenFirstFail_Index0	도전할 때마다 간섭도를 낮추는 데 필요한 비용이 줄어듭니다.⏎간섭도 낮추기 비용이 0이 되면 간섭도가 자동으로 한 단계 내려갑니다.
+1635	BypassModalTitle	레코드를 건너뛰시겠습니까?
+1636	BypassModalDescription	렘넌트 {0}개를 소비해 이 도전을 건너뛰시겠습니까?⏎⏎현재 도전 곡은 해금되지 않습니다.
+1638	InFalsusDescription	시나리오, 카드 제작, 리듬 게임을 모두 아우르는⏎In Falsus 본편 전체를 체험하는 모드입니다.
+1639	DiveRecordDescription	아케이드 스타일로 리듬 게임만 즐길 수 있는 모드입니다.
+1640	UnlockedInDiveRecord	다이브 레코드에서 해금
+1641	LocateModalTitle	레코드를 특정하시겠습니까?
+1642	LocateModalDescription	렘넌트 {0}개를 소비해 이 레코드를 특정하시겠습니까?
+1643	LocateRecordUpper	레코드 특정
+1644	ChallengeInDiveRecord	다이브 레코드에서 이 난이도에 도전합니다.
+1645	DiveRecord	다이브 레코드
+1646	DiveRecord_EnterDiveRecordModal_Title	경고
+1647	DiveRecord_EnterDiveRecordModal_Description	In Falsus는 다섯 주인공의 여정을 타임라인을 따라 체험할 때⏎가장 깊이 느낄 수 있는 서사와 리듬 게임의 결합 작품입니다.⏎⏎<b>다이브 레코드는 맥락 없이</b> 소녀들이 겪는 사건과 시련을⏎곧바로 <b>스포일러</b>하게 됩니다.⏎⏎새 곡에 도전할 때마다 더 큰 감동을 느끼시려면 첫 플레이는 다이브 레코드 대신⏎본편으로 진행하시길 권장합니다. 다만 <b>리듬 게임만 즐기고 싶은</b> 분들을 위해⏎다이브 레코드만의 고유한 도전을 준비했습니다.⏎⏎다이브 레코드로 진입하시겠습니까?
+1648	DiveRecord_EnterDiveRecordModal_PrimaryButtonText	무시하고 시작
+1650	DiveRecord_SpoilInFalsusModal_Title	경고
+1651	DiveRecord_SpoilInFalsusModal_Description	<b>정말로 In Falsus의 스포일러를 감수하고 진행하시겠습니까?</b>
+1652	DiveRecord_SpoilInFalsusModal_PrimaryButtonText	진행
+1653	DiveRecord_GameTutorialSelectModal_Title	다이브 레코드
+1654	DiveRecord_GameTutorialSelectModal_Description	원하는 난이도를 선택하세요. <b>미니멀</b>(MIN)은 입문자를 위해 기본 게임 시스템을 안내하며,⏎<b>에볼브드</b>(EVO)는 숙련된 리듬 게임 플레이어를 위해 고급 시스템을 안내합니다.⏎⏎이 선택은 첫 튜토리얼의 난이도에만 영향을 주며,⏎이후 게임 경험을 제한하지 않습니다.
+1655	DiveRecord_Results_NoChangeUpper	변동 없음
+1656	DiveRecord_SongUnlockBanner_DifficultiesUnlockedUpper	해금된 난이도:
+1657	DiveRecord_SongSelect_NewRecordNotification	새 레코드를 특정할 수 있습니다
+1658	DiveRecord_AllCompleteUpper	전체 완료
+1659	DiveRecord_AllDifficultiesCompleteUpper	전 난이도 클리어
+1660	DiveRecord_AllSongsCompleteUpper	전 곡 클리어
+1661	DiveRecord_ChallengeUpper	도전
+1662	DiveRecord_FirstAttemptUpper	첫 도전
+1663	DiveRecord_UnlockUpper	해금
+1664	SettingsExplain_Colorblindness	곡 플레이 시 적용할 색각 보조 모드를 선택합니다.
+1665	Settings_Colorblindness_None	없음
+1666	Settings_Colorblindness_Tritanopia	청색맹
+1667	Settings_Colorblindness_DeuteranopiaProtanopia	적록색맹
+1668	Results_Grade	{0} 등급
+1669	Results_SongLevel	곡 레벨
+1670	DiveRecords_BypassUpper	건너뛰기
+1671	DiveRecords_Interference_Cleared	해제됨
+1672	DiveRecords_CompletionModal_Congratulations	축하합니다
+1673	DiveRecords_CompletionModal_AllSongsAnyDifficulty	다이브 레코드의 끝에 도달했습니다.⏎⏎모든 곡이 해금되었습니다.
+1674	DiveRecords_CompletionModal_AllSongsAllDifficulty	다이브 레코드를 완전히 정복했습니다. 이제 모든 곡의 전 난이도를 플레이할 수 있습니다.⏎⏎드넓은 의지의 바다 속에서 기쁨과 시련의 모든 기록을 찾아냈습니다.⏎새로운 기록이 찾아오는 날, 다시 다이브할 준비를 하세요.
